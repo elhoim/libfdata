@@ -3106,11 +3106,11 @@ int libfdata_list_get_element_index_at_offset(
 	libfdata_internal_list_t *internal_list = NULL;
 	libfdata_mapped_range_t *mapped_range   = NULL;
 	static char *function                   = "libfdata_list_get_element_index_at_offset";
-	off64_t list_offset                     = 0;
 	off64_t mapped_range_end_offset         = 0;
 	off64_t mapped_range_start_offset       = 0;
 	size64_t mapped_range_size              = 0;
-	int initial_element_index               = 0;
+	int first_element_index                 = 0;
+	int last_element_index                  = 0;
 	int number_of_elements                  = 0;
 	int result                              = 0;
 	int search_element_index                = 0;
@@ -3203,9 +3203,7 @@ int libfdata_list_get_element_index_at_offset(
 	{
 		return( 0 );
 	}
-	list_offset = offset - internal_list->mapped_offset;
-
-	if( (size64_t) list_offset >= internal_list->size )
+	if( (size64_t) ( offset - internal_list->mapped_offset ) >= internal_list->size )
 	{
 		return( 0 );
 	}
@@ -3232,15 +3230,21 @@ int libfdata_list_get_element_index_at_offset(
 		 number_of_elements );
 	}
 #endif
-	/* This assumes a fairly even distribution of the sizes of the elements
-	 */
-	initial_element_index = (int) ( ( number_of_elements * list_offset ) / internal_list->size );
+	first_element_index = 0;
+	last_element_index  = number_of_elements - 1;
 
-	/* Look for the corresponding element upwards in the array
+	/* Successive requests are often for the same element, so start with the current element
 	 */
-	for( search_element_index = initial_element_index;
-	     search_element_index < number_of_elements;
-	     search_element_index++ )
+	search_element_index = internal_list->current_element_index;
+
+	if( ( search_element_index < 0 )
+	 || ( search_element_index >= number_of_elements ) )
+	{
+		search_element_index = number_of_elements / 2;
+	}
+	/* The mapped ranges are successive, hence use a binary search
+	 */
+	while( first_element_index <= last_element_index )
 	{
 		if( libcdata_array_get_entry_by_index(
 		     internal_list->mapped_ranges_array,
@@ -3311,104 +3315,17 @@ int libfdata_list_get_element_index_at_offset(
 
 			break;
 		}
-		/* Check if the offset is out of bounds
-		 */
 		if( offset < mapped_range_start_offset )
 		{
-			search_element_index = number_of_elements;
-
-			break;
+			last_element_index = search_element_index - 1;
 		}
-	}
-	if( search_element_index >= number_of_elements )
-	{
-		/* Look for the corresponding element downwards in the array
-		 */
-		for( search_element_index = initial_element_index;
-		     search_element_index >= 0;
-		     search_element_index-- )
+		else
 		{
-			if( libcdata_array_get_entry_by_index(
-			     internal_list->mapped_ranges_array,
-			     search_element_index,
-			     (intptr_t **) &mapped_range,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve entry: %d from mapped ranges array.",
-				 function,
-				 search_element_index );
-
-				return( -1 );
-			}
-			if( libfdata_mapped_range_get(
-			     mapped_range,
-			     &mapped_range_start_offset,
-			     &mapped_range_size,
-			     error ) != 1 )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-				 "%s: unable to retrieve values from mapped range: %d.",
-				 function,
-				 search_element_index );
-
-				return( -1 );
-			}
-			mapped_range_end_offset = mapped_range_start_offset + (off64_t) mapped_range_size;
-
-			if( mapped_range_end_offset < mapped_range_start_offset )
-			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
-				 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
-				 "%s: invalid element: %d - mapped range value out of bounds.",
-				 function,
-				 search_element_index );
-
-				return( -1 );
-			}
-#if defined( HAVE_DEBUG_OUTPUT )
-			if( libcnotify_verbose != 0 )
-			{
-				libcnotify_printf(
-				 "%s: element: %03d\tmapped range: %" PRIi64 " - %" PRIi64 " (0x%08" PRIx64 " - 0x%08" PRIx64 ") (size: %" PRIu64 ")\n",
-				 function,
-				 search_element_index,
-				 mapped_range_start_offset,
-				 mapped_range_end_offset,
-				 mapped_range_start_offset,
-				 mapped_range_end_offset,
-				 mapped_range_size );
-			}
-#endif
-			/* Check if the offset is in the mapped range
-			 */
-			if( ( offset >= mapped_range_start_offset )
-			 && ( offset < mapped_range_end_offset ) )
-			{
-				offset -= mapped_range_start_offset;
-
-				break;
-			}
-			/* Check if the offset is out of bounds
-			 */
-			if( offset > mapped_range_start_offset )
-			{
-				search_element_index--;
-
-				break;
-			}
+			first_element_index = search_element_index + 1;
 		}
+		search_element_index = first_element_index + ( ( last_element_index - first_element_index ) / 2 );
 	}
-	if( ( search_element_index >= 0 )
-	 && ( search_element_index < number_of_elements ) )
+	if( first_element_index <= last_element_index )
 	{
 		if( offset < 0 )
 		{
