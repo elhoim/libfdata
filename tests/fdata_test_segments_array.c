@@ -2207,6 +2207,147 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_FDATA_TEST_MEMORY )
+
+/* Tests the libfdata_segments_array_set_segment_by_index function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_segments_array_set_segment_by_index_memory_failure(
+     void )
+{
+	libcdata_array_t *mapped_ranges_array = NULL;
+	libcdata_array_t *segments_array      = NULL;
+	libcerror_error_t *error              = NULL;
+	intptr_t *entry                       = NULL;
+	size64_t data_size                    = 0;
+	int result                            = 0;
+
+	/* Initialize test
+	 */
+	result = libcdata_array_initialize(
+	          &segments_array,
+	          1,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_initialize(
+	          &mapped_ranges_array,
+	          1,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Fail the allocation of the segment data range of an empty segment
+	 */
+	fdata_test_malloc_attempts_before_fail = 0;
+
+	result = libfdata_segments_array_set_segment_by_index(
+	          segments_array,
+	          mapped_ranges_array,
+	          &data_size,
+	          0,
+	          1,
+	          1024,
+	          512,
+	          0,
+	          &error );
+
+	if( fdata_test_malloc_attempts_before_fail != -1 )
+	{
+		fdata_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FDATA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		FDATA_TEST_ASSERT_EQUAL_UINT64(
+		 "data_size",
+		 (uint64_t) data_size,
+		 (uint64_t) 0 );
+
+		result = libcdata_array_get_entry_by_index(
+		          segments_array,
+		          0,
+		          &entry,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_IS_NULL(
+		 "entry",
+		 entry );
+	}
+	/* Clean up
+	 */
+	result = libcdata_array_free(
+	          &mapped_ranges_array,
+	          (int (*)(intptr_t **, libcerror_error_t **)) &libfdata_mapped_range_free,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_free(
+	          &segments_array,
+	          (int (*)(intptr_t **, libcerror_error_t **)) &libfdata_range_free,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	fdata_test_malloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mapped_ranges_array != NULL )
+	{
+		libcdata_array_free(
+		 &mapped_ranges_array,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfdata_mapped_range_free,
+		 NULL );
+	}
+	if( segments_array != NULL )
+	{
+		libcdata_array_free(
+		 &segments_array,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libfdata_range_free,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FDATA_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFDATA_DLL_IMPORT ) */
 
 /* The main program
@@ -2233,6 +2374,14 @@ int main(
 	FDATA_TEST_RUN(
 	 "libfdata_segments_array_set_segment_by_index",
 	 fdata_test_segments_array_set_segment_by_index );
+
+#if defined( HAVE_FDATA_TEST_MEMORY )
+
+	FDATA_TEST_RUN(
+	 "libfdata_segments_array_set_segment_by_index (memory failure)",
+	 fdata_test_segments_array_set_segment_by_index_memory_failure );
+
+#endif /* defined( HAVE_FDATA_TEST_MEMORY ) */
 
 	FDATA_TEST_RUN(
 	 "libfdata_segments_array_prepend_segment",
