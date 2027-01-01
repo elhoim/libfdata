@@ -36,10 +36,19 @@
 #include "fdata_test_unused.h"
 
 #include "../libfdata/libfdata_list.h"
+#include "../libfdata/libfdata_list_element.h"
 
 int fdata_test_list_data_handle_free_function_return_value   = 1;
 int fdata_test_list_data_handle_clone_function_return_value  = 1;
 int fdata_test_list_element_value_free_function_return_value = 1;
+
+#if defined( HAVE_FDATA_TEST_MEMORY )
+
+int fdata_test_list_data_handle_clone_value = 0;
+int fdata_test_list_data_handle_clone_count = 0;
+int fdata_test_list_data_handle_free_count  = 0;
+
+#endif /* defined( HAVE_FDATA_TEST_MEMORY ) */
 
 /* Test read element data function that succeeds without caching a value
  * Returns 1 if successful or -1 on error
@@ -258,7 +267,7 @@ int fdata_test_list_initialize(
 	int result                      = 0;
 
 #if defined( HAVE_FDATA_TEST_MEMORY )
-	int number_of_malloc_fail_tests = 3;
+	int number_of_malloc_fail_tests = 5;
 	int number_of_memset_fail_tests = 1;
 	int test_number                 = 0;
 #endif
@@ -380,8 +389,8 @@ int fdata_test_list_initialize(
 #if defined( HAVE_FDATA_TEST_MEMORY )
 
 	/* 1 fail in memory_allocate_structure
-	 * 2 fail in memory_allocate of libfdata_list_initialize of elements_array
-	 * 3 fail in memory_allocate of libfdata_list_initialize of mapped_ranges_array
+	 * 2 and 3 fail in memory_allocate of libcdata_array_initialize of elements_array
+	 * 4 and 5 fail in memory_allocate of libcdata_array_initialize of mapped_ranges_array
 	 */
 	for( test_number = 0;
 	     test_number < number_of_malloc_fail_tests;
@@ -7413,6 +7422,1923 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_FDATA_TEST_MEMORY )
+
+/* Test data handle free function that counts the frees of a cloned data handle
+ * Returns 1 if successful or -1 on error
+ */
+int fdata_test_list_data_handle_free_function_count(
+     intptr_t **data_handle,
+     libcerror_error_t **error FDATA_TEST_ATTRIBUTE_UNUSED )
+{
+	FDATA_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( *data_handle == (intptr_t *) &fdata_test_list_data_handle_clone_value )
+	{
+		fdata_test_list_data_handle_free_count++;
+	}
+	*data_handle = NULL;
+
+	return( 1 );
+}
+
+/* Test data handle clone function that sets the destination data handle
+ * Returns 1 if successful or -1 on error
+ */
+int fdata_test_list_data_handle_clone_function_copy(
+     intptr_t **destination_data_handle,
+     intptr_t *source_data_handle FDATA_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error FDATA_TEST_ATTRIBUTE_UNUSED )
+{
+	FDATA_TEST_UNREFERENCED_PARAMETER( source_data_handle )
+	FDATA_TEST_UNREFERENCED_PARAMETER( error )
+
+	*destination_data_handle = (intptr_t *) &fdata_test_list_data_handle_clone_value;
+
+	fdata_test_list_data_handle_clone_count++;
+
+	return( 1 );
+}
+
+/* Tests the libfdata_list_clone function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_clone_memory_failure(
+     void )
+{
+	libcerror_error_t *error          = NULL;
+	libfdata_list_t *destination_list = NULL;
+	libfdata_list_t *source_list      = NULL;
+	int data_handle_value             = 1;
+	int result                        = 0;
+	int segment_index                 = 0;
+	int test_number                   = 0;
+
+	/* Initialize test
+	 */
+	result = libfdata_list_initialize(
+	          &source_list,
+	          (intptr_t *) &data_handle_value,
+	          &fdata_test_list_data_handle_free_function_count,
+	          &fdata_test_list_data_handle_clone_function_copy,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_append_element(
+	          source_list,
+	          &segment_index,
+	          1,
+	          1024,
+	          1024,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_append_element(
+	          source_list,
+	          &segment_index,
+	          1,
+	          2048,
+	          1024,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Fail every memory allocation of the clone in turn
+	 */
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		fdata_test_list_data_handle_clone_count = 0;
+		fdata_test_list_data_handle_free_count  = 0;
+		fdata_test_malloc_attempts_before_fail  = test_number;
+
+		result = libfdata_list_clone(
+		          &destination_list,
+		          source_list,
+		          &error );
+
+		if( fdata_test_malloc_attempts_before_fail != -1 )
+		{
+			fdata_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FDATA_TEST_ASSERT_IS_NULL(
+		 "destination_list",
+		 destination_list );
+
+		FDATA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* Every cloned data handle is freed
+		 */
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "fdata_test_list_data_handle_free_count",
+		 fdata_test_list_data_handle_free_count,
+		 fdata_test_list_data_handle_clone_count );
+	}
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "destination_list",
+	 destination_list );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Clean up
+	 */
+	result = libfdata_list_free(
+	          &destination_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_free(
+	          &source_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	fdata_test_malloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( destination_list != NULL )
+	{
+		libfdata_list_free(
+		 &destination_list,
+		 NULL );
+	}
+	if( source_list != NULL )
+	{
+		libfdata_list_free(
+		 &source_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* The functions that add an element to the list
+ */
+enum FDATA_TEST_LIST_FUNCTIONS
+{
+	FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT,
+	FDATA_TEST_LIST_FUNCTION_PREPEND_ELEMENT,
+	FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT_WITH_MAPPED_SIZE,
+	FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX,
+	FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX_WITH_MAPPED_SIZE
+};
+
+/* Tests a function that adds an element to the list with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_add_element_memory_failure(
+     int test_function )
+{
+	libcerror_error_t *error = NULL;
+	libfdata_list_t *list    = NULL;
+	size64_t size            = 0;
+	int element_index        = 0;
+	int number_of_elements   = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+	/* Fail every memory allocation of the function in turn
+	 */
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		/* Initialize test with a list of 1 element and for set element an empty element
+		 */
+		result = libfdata_list_initialize(
+		          &list,
+		          NULL,
+		          NULL,
+		          NULL,
+		          NULL,
+		          NULL,
+		          0,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_append_element(
+		          list,
+		          &element_index,
+		          1,
+		          0,
+		          64,
+		          0,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( test_function >= FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX )
+		{
+			result = libfdata_list_resize(
+			          list,
+			          2,
+			          &error );
+
+			FDATA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		fdata_test_malloc_attempts_before_fail = test_number;
+
+		switch( test_function )
+		{
+			case FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT:
+				result = libfdata_list_append_element(
+				          list,
+				          &element_index,
+				          1,
+				          64,
+				          32,
+				          0,
+				          &error );
+
+				break;
+
+			case FDATA_TEST_LIST_FUNCTION_PREPEND_ELEMENT:
+				result = libfdata_list_prepend_element(
+				          list,
+				          1,
+				          64,
+				          32,
+				          0,
+				          &error );
+
+				break;
+
+			case FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT_WITH_MAPPED_SIZE:
+				result = libfdata_list_append_element_with_mapped_size(
+				          list,
+				          &element_index,
+				          1,
+				          64,
+				          32,
+				          0,
+				          48,
+				          &error );
+
+				break;
+
+			case FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX:
+				result = libfdata_list_set_element_by_index(
+				          list,
+				          1,
+				          1,
+				          64,
+				          32,
+				          0,
+				          &error );
+
+				break;
+
+			default:
+				result = libfdata_list_set_element_by_index_with_mapped_size(
+				          list,
+				          1,
+				          1,
+				          64,
+				          32,
+				          0,
+				          48,
+				          &error );
+
+				break;
+		}
+		if( fdata_test_malloc_attempts_before_fail != -1 )
+		{
+			fdata_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FDATA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfdata_list_get_number_of_elements(
+		          list,
+		          &number_of_elements,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "number_of_elements",
+		 number_of_elements,
+		 ( ( test_function >= FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX ) ? 2 : 1 ) );
+
+		/* The size of a list with an unset element cannot be determined
+		 */
+		if( test_function < FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX )
+		{
+			result = libfdata_list_get_size(
+			          list,
+			          &size,
+			          &error );
+
+			FDATA_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FDATA_TEST_ASSERT_EQUAL_UINT64(
+			 "size",
+			 (uint64_t) size,
+			 (uint64_t) 64 );
+		}
+		result = libfdata_list_free(
+		          &list,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* The function succeeds when no allocation fails
+	 */
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_free(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	fdata_test_malloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( list != NULL )
+	{
+		libfdata_list_free(
+		 &list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfdata_list_append_element function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_append_element_memory_failure(
+     void )
+{
+	return( fdata_test_list_add_element_memory_failure(
+	         FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT ) );
+}
+
+/* Tests the libfdata_list_prepend_element function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_prepend_element_memory_failure(
+     void )
+{
+	return( fdata_test_list_add_element_memory_failure(
+	         FDATA_TEST_LIST_FUNCTION_PREPEND_ELEMENT ) );
+}
+
+/* Tests the libfdata_list_append_element_with_mapped_size function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_append_element_with_mapped_size_memory_failure(
+     void )
+{
+	return( fdata_test_list_add_element_memory_failure(
+	         FDATA_TEST_LIST_FUNCTION_APPEND_ELEMENT_WITH_MAPPED_SIZE ) );
+}
+
+/* Tests the libfdata_list_set_element_by_index function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_set_element_by_index_memory_failure(
+     void )
+{
+	return( fdata_test_list_add_element_memory_failure(
+	         FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX ) );
+}
+
+/* Tests the libfdata_list_set_element_by_index_with_mapped_size function with failing memory allocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_set_element_by_index_with_mapped_size_memory_failure(
+     void )
+{
+	return( fdata_test_list_add_element_memory_failure(
+	         FDATA_TEST_LIST_FUNCTION_SET_ELEMENT_BY_INDEX_WITH_MAPPED_SIZE ) );
+}
+
+/* Tests the libfdata_list_append_list function with failing reallocations
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_append_list_memory_failure(
+     void )
+{
+	libcerror_error_t *error     = NULL;
+	libfdata_list_t *list        = NULL;
+	libfdata_list_t *source_list = NULL;
+	size64_t size                = 0;
+	int element_index            = 0;
+	int iterator                 = 0;
+	int number_of_elements       = 0;
+	int result                   = 0;
+	int test_number              = 0;
+
+	/* Initialize test
+	 */
+	result = libfdata_list_initialize(
+	          &list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_initialize(
+	          &source_list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_append_element(
+	          list,
+	          &element_index,
+	          1,
+	          0,
+	          64,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Use enough elements for the arrays of the list to be reallocated
+	 */
+	for( iterator = 0;
+	     iterator < 32;
+	     iterator++ )
+	{
+		result = libfdata_list_append_element(
+		          source_list,
+		          &element_index,
+		          1,
+		          64,
+		          16,
+		          0,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	for( test_number = 0;
+	     test_number < 8;
+	     test_number++ )
+	{
+		fdata_test_realloc_attempts_before_fail = test_number;
+
+		result = libfdata_list_append_list(
+		          list,
+		          source_list,
+		          &error );
+
+		if( fdata_test_realloc_attempts_before_fail != -1 )
+		{
+			fdata_test_realloc_attempts_before_fail = -1;
+
+			break;
+		}
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FDATA_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libfdata_list_get_number_of_elements(
+		          list,
+		          &number_of_elements,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "number_of_elements",
+		 number_of_elements,
+		 1 );
+
+		result = libfdata_list_get_size(
+		          list,
+		          &size,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_UINT64(
+		 "size",
+		 (uint64_t) size,
+		 (uint64_t) 64 );
+
+		result = libfdata_list_get_number_of_elements(
+		          source_list,
+		          &number_of_elements,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "number_of_elements",
+		 number_of_elements,
+		 32 );
+
+		result = libfdata_list_get_size(
+		          source_list,
+		          &size,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_UINT64(
+		 "size",
+		 (uint64_t) size,
+		 (uint64_t) 512 );
+	}
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 33 );
+
+	result = libfdata_list_get_size(
+	          list,
+	          &size,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 (uint64_t) size,
+	 (uint64_t) 576 );
+
+	/* Clean up
+	 */
+	result = libfdata_list_free(
+	          &source_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_free(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	fdata_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( source_list != NULL )
+	{
+		libfdata_list_free(
+		 &source_list,
+		 NULL );
+	}
+	if( list != NULL )
+	{
+		libfdata_list_free(
+		 &list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_FDATA_TEST_MEMORY ) */
+
+#if defined( __GNUC__ ) && !defined( LIBFDATA_DLL_IMPORT )
+
+/* Initializes a list with 2 elements of 64 bytes
+ * Returns 1 if successful or -1 on error
+ */
+int fdata_test_list_initialize_with_elements(
+     libfdata_list_t **list,
+     libcerror_error_t **error )
+{
+	int element_index = 0;
+
+	if( libfdata_list_initialize(
+	     list,
+	     NULL,
+	     NULL,
+	     NULL,
+	     NULL,
+	     NULL,
+	     0,
+	     error ) != 1 )
+	{
+		goto on_error;
+	}
+	if( libfdata_list_append_element(
+	     *list,
+	     &element_index,
+	     1,
+	     0,
+	     64,
+	     0,
+	     error ) != 1 )
+	{
+		goto on_error;
+	}
+	if( libfdata_list_append_element(
+	     *list,
+	     &element_index,
+	     1,
+	     64,
+	     64,
+	     0,
+	     error ) != 1 )
+	{
+		goto on_error;
+	}
+	return( 1 );
+
+on_error:
+	if( *list != NULL )
+	{
+		libfdata_list_free(
+		 list,
+		 NULL );
+	}
+	return( -1 );
+}
+
+/* Tests the libfdata_list functions with an inconsistent internal state
+ * Returns 1 if successful or 0 if not
+ */
+int fdata_test_list_internal_errors(
+     void )
+{
+	libcdata_array_t *array               = NULL;
+	libcerror_error_t *error              = NULL;
+	libfdata_list_element_t *list_element = NULL;
+	libfdata_list_t *element_list         = NULL;
+	libfdata_list_t *empty_list           = NULL;
+	libfdata_list_t *list                 = NULL;
+	libfdata_list_t *source_list          = NULL;
+	libfdata_list_t *unset_list           = NULL;
+	libfdata_range_t *data_range          = NULL;
+	off64_t element_data_offset           = 0;
+	off64_t element_offset                = 0;
+	size64_t element_size                 = 0;
+	uint32_t element_flags                = 0;
+	uint8_t saved_flags                   = 0;
+	int element_file_index                = 0;
+	int element_index                     = 0;
+	int number_of_elements                = 0;
+	int result                            = 0;
+
+	/* Initialize test
+	 */
+	result = fdata_test_list_initialize_with_elements(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_initialize(
+	          &source_list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_append_element(
+	          source_list,
+	          &element_index,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_initialize(
+	          &empty_list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* The unset list has 2 unset entries
+	 */
+	result = libfdata_list_initialize(
+	          &unset_list,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_resize(
+	          unset_list,
+	          2,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Elements array is missing when reversing
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_reverse(
+	          list,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing in libfdata_list_append_element
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_append_element(
+	          list,
+	          &element_index,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Elements array is missing in libfdata_list_append_element
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_append_element(
+	          list,
+	          &element_index,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Mapped ranges array is missing in libfdata_list_prepend_element
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_prepend_element(
+	          list,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Elements array is missing in libfdata_list_prepend_element
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_prepend_element(
+	          list,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Mapped ranges array is missing in libfdata_list_append_element_with_mapped_size
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_append_element_with_mapped_size(
+	          list,
+	          &element_index,
+	          1,
+	          128,
+	          64,
+	          0,
+	          64,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Elements array is missing in libfdata_list_append_element_with_mapped_size
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_append_element_with_mapped_size(
+	          list,
+	          &element_index,
+	          1,
+	          128,
+	          64,
+	          0,
+	          64,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Elements array is missing when appending a list
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_append_list(
+	          list,
+	          source_list,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	/* Source elements array is missing when appending a list
+	 */
+	array = ( (libfdata_internal_list_t *) source_list )->elements_array;
+	( (libfdata_internal_list_t *) source_list )->elements_array = NULL;
+
+	result = libfdata_list_append_list(
+	          list,
+	          source_list,
+	          &error );
+
+	( (libfdata_internal_list_t *) source_list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_get_number_of_elements(
+	          list,
+	          &number_of_elements,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "number_of_elements",
+	 number_of_elements,
+	 2 );
+
+	result = libfdata_list_get_list_element_by_index(
+	          list,
+	          1,
+	          &list_element,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Data range of the element is missing in libfdata_list_set_element_by_index
+	 */
+	data_range = ( (libfdata_internal_list_element_t *) list_element )->data_range;
+	( (libfdata_internal_list_element_t *) list_element )->data_range = NULL;
+
+	result = libfdata_list_set_element_by_index(
+	          list,
+	          1,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_element_t *) list_element )->data_range = data_range;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Data range of the element is missing in libfdata_list_set_element_by_index_with_mapped_size
+	 */
+	data_range = ( (libfdata_internal_list_element_t *) list_element )->data_range;
+	( (libfdata_internal_list_element_t *) list_element )->data_range = NULL;
+
+	result = libfdata_list_set_element_by_index_with_mapped_size(
+	          list,
+	          1,
+	          1,
+	          128,
+	          64,
+	          0,
+	          64,
+	          &error );
+
+	( (libfdata_internal_list_element_t *) list_element )->data_range = data_range;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Data range of the element is missing in libfdata_list_get_element_by_index
+	 */
+	data_range = ( (libfdata_internal_list_element_t *) list_element )->data_range;
+	( (libfdata_internal_list_element_t *) list_element )->data_range = NULL;
+
+	result = libfdata_list_get_element_by_index(
+	          list,
+	          1,
+	          &element_file_index,
+	          &element_offset,
+	          &element_size,
+	          &element_flags,
+	          &error );
+
+	( (libfdata_internal_list_element_t *) list_element )->data_range = data_range;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing in libfdata_list_set_element_by_index
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_set_element_by_index(
+	          list,
+	          1,
+	          1,
+	          128,
+	          64,
+	          0,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing in libfdata_list_set_element_by_index_with_mapped_size
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_set_element_by_index_with_mapped_size(
+	          list,
+	          1,
+	          1,
+	          128,
+	          64,
+	          0,
+	          64,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* List of the element is missing
+	 */
+	element_list = ( (libfdata_internal_list_element_t *) list_element )->list;
+	( (libfdata_internal_list_element_t *) list_element )->list = NULL;
+
+	result = libfdata_list_element_set_mapped_size(
+	          list_element,
+	          32,
+	          &error );
+
+	( (libfdata_internal_list_element_t *) list_element )->list = element_list;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfdata_list_free(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = fdata_test_list_initialize_with_elements(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Calculate the mapped ranges
+	 */
+	result = libfdata_list_get_list_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &list_element,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Element is missing in libfdata_list_get_list_element_at_offset
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = ( (libfdata_internal_list_t *) empty_list )->elements_array;
+
+	result = libfdata_list_get_list_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &list_element,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Element is missing in libfdata_list_get_element_at_offset
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = ( (libfdata_internal_list_t *) empty_list )->elements_array;
+
+	result = libfdata_list_get_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &element_file_index,
+	          &element_offset,
+	          &element_size,
+	          &element_flags,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing when searching an offset
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_get_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &element_file_index,
+	          &element_offset,
+	          &element_size,
+	          &element_flags,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped range is unset when searching an offset
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = ( (libfdata_internal_list_t *) unset_list )->mapped_ranges_array;
+
+	result = libfdata_list_get_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &element_file_index,
+	          &element_offset,
+	          &element_size,
+	          &element_flags,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Elements array is missing when calculating the mapped ranges
+	 */
+	saved_flags = ( (libfdata_internal_list_t *) list )->flags;
+	( (libfdata_internal_list_t *) list )->flags |= LIBFDATA_FLAG_CALCULATE_MAPPED_RANGES;
+
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_get_list_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &list_element,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+	( (libfdata_internal_list_t *) list )->flags = saved_flags;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped range is missing when calculating the mapped ranges
+	 */
+	saved_flags = ( (libfdata_internal_list_t *) list )->flags;
+	( (libfdata_internal_list_t *) list )->flags |= LIBFDATA_FLAG_CALCULATE_MAPPED_RANGES;
+
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = ( (libfdata_internal_list_t *) empty_list )->mapped_ranges_array;
+
+	result = libfdata_list_get_list_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &list_element,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+	( (libfdata_internal_list_t *) list )->flags = saved_flags;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped range is unset when calculating the mapped ranges
+	 */
+	saved_flags = ( (libfdata_internal_list_t *) list )->flags;
+	( (libfdata_internal_list_t *) list )->flags |= LIBFDATA_FLAG_CALCULATE_MAPPED_RANGES;
+
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = ( (libfdata_internal_list_t *) unset_list )->mapped_ranges_array;
+
+	result = libfdata_list_get_list_element_at_offset(
+	          list,
+	          0,
+	          &element_index,
+	          &element_data_offset,
+	          &list_element,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+	( (libfdata_internal_list_t *) list )->flags = saved_flags;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing when resizing
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_resize(
+	          list,
+	          4,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Elements array is missing when emptying
+	 */
+	array = ( (libfdata_internal_list_t *) list )->elements_array;
+	( (libfdata_internal_list_t *) list )->elements_array = NULL;
+
+	result = libfdata_list_empty(
+	          list,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->elements_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Mapped ranges array is missing when emptying
+	 */
+	array = ( (libfdata_internal_list_t *) list )->mapped_ranges_array;
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = NULL;
+
+	result = libfdata_list_empty(
+	          list,
+	          &error );
+
+	( (libfdata_internal_list_t *) list )->mapped_ranges_array = array;
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FDATA_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libfdata_list_free(
+	          &list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_free(
+	          &source_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_free(
+	          &empty_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_list_free(
+	          &unset_list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( list != NULL )
+	{
+		libfdata_list_free(
+		 &list,
+		 NULL );
+	}
+	if( source_list != NULL )
+	{
+		libfdata_list_free(
+		 &source_list,
+		 NULL );
+	}
+	if( empty_list != NULL )
+	{
+		libfdata_list_free(
+		 &empty_list,
+		 NULL );
+	}
+	if( unset_list != NULL )
+	{
+		libfdata_list_free(
+		 &unset_list,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFDATA_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -7583,6 +9509,46 @@ int main(
 	FDATA_TEST_RUN(
 	 "libfdata_list_get_size",
 	 fdata_test_list_get_size );
+
+#if defined( HAVE_FDATA_TEST_MEMORY )
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_clone (memory failure)",
+	 fdata_test_list_clone_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_append_element (memory failure)",
+	 fdata_test_list_append_element_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_prepend_element (memory failure)",
+	 fdata_test_list_prepend_element_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_append_element_with_mapped_size (memory failure)",
+	 fdata_test_list_append_element_with_mapped_size_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_set_element_by_index (memory failure)",
+	 fdata_test_list_set_element_by_index_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_set_element_by_index_with_mapped_size (memory failure)",
+	 fdata_test_list_set_element_by_index_with_mapped_size_memory_failure );
+
+	FDATA_TEST_RUN(
+	 "libfdata_list_append_list (memory failure)",
+	 fdata_test_list_append_list_memory_failure );
+
+#endif /* defined( HAVE_FDATA_TEST_MEMORY ) */
+
+#if defined( __GNUC__ ) && !defined( LIBFDATA_DLL_IMPORT )
+
+	FDATA_TEST_RUN(
+	 "libfdata_list functions (internal errors)",
+	 fdata_test_list_internal_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFDATA_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 
