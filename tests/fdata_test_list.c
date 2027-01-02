@@ -4084,8 +4084,11 @@ int fdata_test_list_get_element_index_at_offset(
 	libcerror_error_t *error    = NULL;
 	libfdata_list_t *list       = NULL;
 	off64_t element_data_offset = 0;
+	off64_t element_offset      = 0;
+	size64_t element_size       = 0;
 	int element_index           = 0;
 	int result                  = 0;
+	int test_number             = 0;
 
 	/* Initialize test
 	 */
@@ -4176,7 +4179,7 @@ int fdata_test_list_get_element_index_at_offset(
 	 "error",
 	 error );
 
-	/* Test regular cases: element 0, downward search (offset 1600 -> initial=2), upward search, out of range
+	/* Test regular cases: element 0, out of range
 	 */
 	result = libfdata_list_get_element_index_at_offset(
 	          list,
@@ -4222,7 +4225,7 @@ int fdata_test_list_get_element_index_at_offset(
 	 (int64_t) element_data_offset,
 	 (int64_t) 1600 );
 
-	/* Prepend small element to trigger calculate_mapped_ranges + upward search
+	/* Prepend small element to trigger calculate_mapped_ranges
 	 */
 	result = libfdata_list_prepend_element(
 	          list,
@@ -4309,6 +4312,121 @@ int fdata_test_list_get_element_index_at_offset(
 	 result,
 	 1 );
 
+	FDATA_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test with a larger number of elements of which the sizes are not evenly distributed
+	 */
+	result = libfdata_list_set_mapped_offset(
+	          list,
+	          0,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfdata_list_empty(
+	          list,
+	          &error );
+
+	FDATA_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 100;
+	     test_number++ )
+	{
+		/* The element sizes are: 1, 0, 9, 0, 25, etc.
+		 */
+		element_size = (size64_t) ( ( test_number + 1 ) * ( test_number + 1 ) * ( ( test_number + 1 ) % 2 ) );
+
+		result = libfdata_list_append_element(
+		          list,
+		          &element_index,
+		          1,
+		          0,
+		          element_size,
+		          0,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	element_offset = 0;
+
+	for( test_number = 0;
+	     test_number < 100;
+	     test_number += 2 )
+	{
+		element_size = (size64_t) ( ( test_number + 1 ) * ( test_number + 1 ) );
+
+		result = libfdata_list_get_element_index_at_offset(
+		          list,
+		          element_offset,
+		          &element_index,
+		          &element_data_offset,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "element_index",
+		 element_index,
+		 test_number );
+
+		FDATA_TEST_ASSERT_EQUAL_INT64(
+		 "element_data_offset",
+		 (int64_t) element_data_offset,
+		 (int64_t) 0 );
+
+		element_offset += (off64_t) element_size;
+
+		/* Test with the current element at the start of the list
+		 */
+		result = libfdata_list_get_element_index_at_offset(
+		          list,
+		          0,
+		          &element_index,
+		          &element_data_offset,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfdata_list_get_element_index_at_offset(
+		          list,
+		          element_offset - 1,
+		          &element_index,
+		          &element_data_offset,
+		          &error );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FDATA_TEST_ASSERT_EQUAL_INT(
+		 "element_index",
+		 element_index,
+		 test_number );
+
+		FDATA_TEST_ASSERT_EQUAL_INT64(
+		 "element_data_offset",
+		 (int64_t) element_data_offset,
+		 (int64_t) ( element_size - 1 ) );
+	}
 	FDATA_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
