@@ -1,7 +1,7 @@
 /*
  * The list functions
  *
- * Copyright (C) 2010-2026, Joachim Metz <joachim.metz@gmail.com>
+ * Copyright (C) 2010-2027, Joachim Metz <joachim.metz@gmail.com>
  *
  * Refer to AUTHORS for acknowledgements.
  *
@@ -3230,6 +3230,10 @@ int libfdata_list_get_element_index_at_offset(
 		 number_of_elements );
 	}
 #endif
+	if( number_of_elements == 0 )
+	{
+		return( 0 );
+	}
 	first_element_index = 0;
 	last_element_index  = number_of_elements - 1;
 
